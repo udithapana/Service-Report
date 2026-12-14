@@ -26,6 +26,10 @@ Inverter service report app for Regen Renewables (Pvt) Ltd. Fill the service che
 
 Values are always shown for checking before they are added to the report.
 
+## Report tabs
+
+Site (plant, customer, contact) · **System** (whole-site visual inspections with grid voltages L1-N, L2-N, L3-N and N-E, service actions Yes / No / N/A, comments, next service date) · Inverters (nameplate, checklist, strings, faults) · Energy · Photos · Sign-off. The System checks print on their own page as "Service & System Summary".
+
 ## Backup, restore and sharing
 
 - **Backup tab** (on the start screen): *Download full backup* saves every report on the phone in one file; *Share full backup* sends it to WhatsApp, Drive, email and so on. Reports live only in that phone's browser, so keep a recent full backup.

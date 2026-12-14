@@ -149,6 +149,7 @@ table.et td.cell-in{min-width:96px}
 .bar .st{margin-right:auto;font-size:12.5px;color:var(--muted);min-width:0;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center}
 @media (max-width:400px){.bar{gap:6px;padding-inline:12px}.bar .btn{padding-inline:10px}}
 @media (max-width:440px){.bar .btn .lbl{display:none}}
+.gridv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.gridv .f{margin:0}@media (max-width:420px){.gridv{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .bkinfo{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:6px 0 12px;font-size:14px}.bkinfo dt{color:var(--muted)}.bkinfo dd{margin:0;font-weight:600}
 
 .ov{position:fixed;inset:0;z-index:60;background:rgba(10,20,15,.55);display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:calc(16px + env(safe-area-inset-top,0px)) 12px calc(16px + env(safe-area-inset-bottom,0px))}
@@ -252,7 +253,31 @@ const SECTIONS = [
     ['alarm', 'Alarm status', [['No alarm', 'ok'], ['Alarm cleared', 'warn'], ['Active alarm', 'bad']], 'Alarm code / message']
   ] }
 ];
+/* whole-site checks (from the SERVICE & SYSTEM SUMMARY checklist) */
+const SYS_INSP = [
+  ['phys', 'Physical damages (modules, structure, cables)', [['No damage', 'ok'], ['Minor damage', 'warn'], ['Damaged', 'bad']]],
+  ['shade', 'Shading', [['No shading', 'ok'], ['Partial shading', 'warn'], ['Heavy shading', 'bad']], 'Source and time of day, e.g. tree on east side, morning'],
+  ['dust', 'Module surface dust condition', [['Clean', 'ok'], ['Dusty', 'warn'], ['Heavy soiling', 'bad']]],
+  ['invop', 'Operation of inverters', [['All operating', 'ok'], ['Not all operating', 'bad']], 'Which inverter is not operating'],
+  ['fans', 'Inverter fans', [['Working', 'ok'], ['Noisy / dusty', 'warn'], ['Not working', 'bad'], ['N/A', 'na']]],
+  ['fault', 'Fault messages', [['None', 'ok'], ['Cleared', 'warn'], ['Active', 'bad']], 'Fault code / message'],
+  ['dcw', 'DC wiring condition', [['Good', 'ok'], ['Needs attention', 'warn'], ['Damaged', 'bad']]],
+  ['sv', 'String voltages', [['Normal', 'ok'], ['Abnormal', 'bad'], ['Not checked', 'na']], 'Readings per string are on the Inverters tab'],
+  ['svi', 'String voltages & currents', [['Normal', 'ok'], ['Abnormal', 'bad'], ['Not checked', 'na']]],
+  ['dcspd', 'DC SPD', [['OK', 'ok'], ['Faulty', 'bad'], ['Not installed', 'warn'], ['N/A', 'na']]],
+  ['acw', 'AC wiring condition', [['Good', 'ok'], ['Needs attention', 'warn'], ['Damaged', 'bad']]],
+  ['acspd', 'AC SPD', [['OK', 'ok'], ['Faulty', 'bad'], ['Not installed', 'warn'], ['N/A', 'na']]],
+  ['conn', 'DC & AC connections', [['Tight', 'ok'], ['Loose – tightened', 'warn'], ['Loose / burnt', 'bad']]],
+  ['grid', 'Grid parameters', [['Normal', 'ok'], ['Out of range', 'bad']], 'Remarks on the grid'],
+  ['mon', 'Online monitoring', [['Online', 'ok'], ['Offline', 'bad'], ['N/A', 'na']], 'Portal / logger status']
+];
+const SYS_ACT = [['modclean', 'Solar modules clean'], ['dcfix', 'DC wiring correction'], ['fanclean', 'Inverter fan dust clean'], ['locclean', 'Inverter location clean'], ['acfix', 'AC wiring correction'], ['monset', 'Online monitoring re-setup'], ['ack', 'Customer acknowledged']];
+const ACT_OPTS = [['Yes', 'ok'], ['No', 'warn'], ['N/A', 'na']];
+const GRID_V = [['l1', 'L1-N'], ['l2', 'L2-N'], ['l3', 'L3-N'], ['ne', 'N-E']];
+function newSys() { const o = { insp: {}, grid: { l1: '', l2: '', l3: '', ne: '' }, act: {}, next: '' }; SYS_INSP.forEach(([k]) => (o.insp[k] = { s: '', n: '' })); SYS_ACT.forEach(([k]) => (o.act[k] = { s: '', n: '' })); return o; }
+const gridLine = g => GRID_V.filter(([k]) => String(g[k] ?? '').trim()).map(([k, l]) => `${l} ${String(g[k]).trim()} V`).join('  ·  ');
 const TONE = {}; SECTIONS.forEach(s => s.items.forEach(([k, , opts]) => opts.forEach(([l, t]) => (TONE[s.key + '.' + k + '|' + l] = t))));
+SYS_INSP.forEach(([k, , opts]) => opts.forEach(([l, t]) => (TONE['sys.' + k + '|' + l] = t)));
 const toneOf = (sec, k, v) => TONE[sec + '.' + k + '|' + v] || '';
 
 const PLATE_FIELDS = [
@@ -280,7 +305,8 @@ function newReport() {
   const d = today();
   return {
     id: 'r' + uid(), v: 1, created: Date.now(), updated: Date.now(), example: false,
-    site: { plant: '', location: '', date: d, type: 'Scheduled', reportNo: 'SR-' + d.replace(/-/g, '') + '-' + Math.floor(Math.random() * 90 + 10), kwp: '', engineer: '', client: '', contact: '', ref: '' },
+    site: { plant: '', location: '', date: d, type: 'Scheduled', reportNo: 'SR-' + d.replace(/-/g, '') + '-' + Math.floor(Math.random() * 90 + 10), kwp: '', engineer: '', customer: '', client: '', contact: '', ref: '' },
+    sys: newSys(),
     invs: [newInverter(1)],
     months: monthsBefore(d),          // the same six months for every inverter
     photos: [], comments: '',
@@ -293,6 +319,9 @@ function normalize(r) { // tolerate older / imported data
     : Array.isArray(src.energy) && src.energy.length ? src.energy.map(e => (e && e.m) || '') : base.months;
   r = Object.assign(base, src); r.months = months;
   r.site = Object.assign(newReport().site, r.site || {});
+  { const b = newSys(), x = (src && src.sys) || {}; r.sys = { insp: {}, act: {}, grid: Object.assign(b.grid, x.grid || {}), next: x.next || '' };
+    SYS_INSP.forEach(([k]) => (r.sys.insp[k] = Object.assign({ s: '', n: '' }, (x.insp || {})[k] || {})));
+    SYS_ACT.forEach(([k]) => (r.sys.act[k] = Object.assign({ s: '', n: '' }, (x.act || {})[k] || {}))); }
   if (!Array.isArray(r.invs) || !r.invs.length) r.invs = [newInverter(1)];
   r.invs = r.invs.map((x, i) => { const b = newInverter(i + 1); const o = Object.assign(b, x || {}); SECTIONS.forEach(s => { o[s.key] = Object.assign(b[s.key], (x || {})[s.key] || {}); }); o.fault = Object.assign(newInverter(1).fault, o.fault || {}); if (!Array.isArray(o.strings)) o.strings = b.strings; if (!Array.isArray(o.plateOther)) o.plateOther = []; o.plate = o.plate || {}; return o; });
   r.invs.forEach((inv, i) => { // energy is kept per inverter (older reports kept one plant figure)
@@ -378,6 +407,8 @@ function stringRows(inv) {
 }
 function findings(r = R) {
   const out = [];
+  if (r.sys) SYS_INSP.forEach(([k, label]) => { const it = r.sys.insp[k]; const t = toneOf('sys', k, it.s);
+    if (t === 'warn' || t === 'bad') out.push({ tone: t, inv: 'System', text: `${label}: ${it.s}${k === 'grid' && gridLine(r.sys.grid) ? ' (' + gridLine(r.sys.grid) + ')' : ''}${it.n ? ' – ' + it.n : ''}` }); });
   r.invs.forEach(inv => {
     SECTIONS.forEach(sec => sec.items.forEach(([k, label]) => {
       const it = inv[sec.key][k]; const t = toneOf(sec.key, k, it.s);
@@ -388,10 +419,10 @@ function findings(r = R) {
   });
   return out;
 }
-function progress(r = R) { let done = 0, all = 0; r.invs.forEach(inv => SECTIONS.forEach(sec => sec.items.forEach(([k]) => { all++; if (inv[sec.key][k].s) done++; }))); return { done, all }; }
+function progress(r = R) { let done = 0, all = 0; if (r.sys) SYS_INSP.forEach(([k]) => { all++; if (r.sys.insp[k].s) done++; }); r.invs.forEach(inv => SECTIONS.forEach(sec => sec.items.forEach(([k]) => { all++; if (inv[sec.key][k].s) done++; }))); return { done, all }; }
 
 /* ============ rendering ============ */
-const TABS = [['site', 'Site'], ['inv', 'Inverters'], ['energy', 'Energy'], ['photos', 'Photos'], ['sign', 'Sign-off']];
+const TABS = [['site', 'Site'], ['sys', 'System'], ['inv', 'Inverters'], ['energy', 'Energy'], ['photos', 'Photos'], ['sign', 'Sign-off']];
 function render() {
   $('#topMark').src = LOGO_MARK;
   const m = $('#main');
@@ -405,7 +436,7 @@ function render() {
   $('#topTitle').textContent = R.site.plant || 'New service report';
   $('#topSub').textContent = [R.site.reportNo, dFmt(R.site.date), R.site.type].filter(Boolean).join(' · ');
   renderTabs();
-  ({ site: renderSite, inv: renderInv, energy: renderEnergy, photos: renderPhotos, sign: renderSign }[TAB] || renderSite)(m);
+  ({ site: renderSite, sys: renderSys, inv: renderInv, energy: renderEnergy, photos: renderPhotos, sign: renderSign }[TAB] || renderSite)(m);
   updateBar();
 }
 function renderTabs() {
@@ -413,6 +444,7 @@ function renderTabs() {
   $('#tabs').innerHTML = TABS.map(([k, l]) => {
     let badge = '';
     if (k === 'inv') badge = `<span class="n ${nb ? 'bad' : nw ? 'warn' : ''}">${R.invs.length}</span>`;
+    if (k === 'sys') { const sf = f.filter(x => x.inv === 'System'); if (sf.length) badge = `<span class="n ${sf.some(x => x.tone === 'bad') ? 'bad' : 'warn'}">${sf.length}</span>`; }
     if (k === 'photos' && R.photos.length) badge = `<span class="n">${R.photos.length}</span>`;
     return `<button class="tab" role="tab" type="button" data-tab="${k}" aria-selected="${TAB === k}">${l}${badge}</button>`;
   }).join('');
@@ -473,6 +505,7 @@ function renderSite(m) {
       <div class="f"><span class="l">Number of inverters</span><div class="row"><b class="mono" style="font-size:18px">${R.invs.length}</b><button class="btn sm" type="button" data-act="addinv">Add inverter</button></div></div>
       ${fld('site.kwp', 'Capacity (kWp)', 'inputmode="decimal" class="mono"')}
       ${fld('site.engineer', 'Engineer name')}
+      ${fld('site.customer', 'Customer name')}
       ${fld('site.client', 'Client / site contact')}
       ${fld('site.contact', 'Contact phone')}
     </div></div>
@@ -480,8 +513,17 @@ function renderSite(m) {
     <div class="summary"><span class="big mono">${p.done}/${p.all}</span><span class="hint">checks completed</span>
     ${f.length ? `<span class="pill ${f.some(x => x.tone === 'bad') ? 'bad' : 'warn'}">${f.length} item${f.length === 1 ? '' : 's'} to note</span>` : '<span class="pill ok">No issues noted</span>'}</div>
     ${f.length ? `<ul class="attn">${f.map(x => `<li class="${x.tone}"><b>${esc(x.inv)}</b> · ${esc(x.text)}</li>`).join('')}</ul>` : '<p class="hint" style="margin:0">Anything marked amber or red in the checklist, low string currents and fault descriptions are listed here and on page 1 of the PDF.</p>'}
-  </div>
-  <div class="card"><h2>Comments</h2><textarea id="i_comments" data-p="comments" rows="4" placeholder="General comments for the client">${esc(R.comments)}</textarea></div>`;
+  </div>`;
+}
+function renderSys(m) {
+  const sy = R.sys;
+  const row = ([k, label, opts, ph]) => { const it = sy.insp[k];
+    return `<div class="ci"><div class="lab">${label}</div><div class="ctl">${chipRow('sys.insp', k, opts, it.s)}${k === 'grid' ? `<div class="gridv">${GRID_V.map(([g, l]) => `<div class="f"><label for="i_sys_grid_${g}">${l} (V)</label><input id="i_sys_grid_${g}" type="text" inputmode="decimal" class="mono" data-p="sys.grid.${g}" value="${esc(sy.grid[g])}"></div>`).join('')}</div>` : ''}<input type="text" data-p="sys.insp.${k}.n" value="${esc(it.n)}" placeholder="${esc(ph || 'Remarks')}" aria-label="${esc(label)} remarks"></div></div>`; };
+  m.innerHTML = `<div class="card"><h2>Visual Inspections</h2><p class="sub">Whole-site checks for ${esc(R.site.plant || 'this plant')}. Anything marked amber or red is listed in the service summary and on page 1 of the PDF.</p><div class="ck">${SYS_INSP.map(row).join('')}</div></div>
+  <div class="card"><h2>Service Actions</h2><div class="ck">${SYS_ACT.map(([k, label]) => { const it = sy.act[k];
+    return `<div class="ci"><div class="lab">${label}</div><div class="ctl">${chipRow('sys.act', k, ACT_OPTS, it.s)}<input type="text" data-p="sys.act.${k}.n" value="${esc(it.n)}" placeholder="Remarks" aria-label="${esc(label)} remarks"></div></div>`; }).join('')}</div></div>
+  <div class="card"><h2>Comments</h2><textarea id="i_comments" data-p="comments" rows="4" placeholder="General comments for the client">${esc(R.comments)}</textarea>
+    <div class="g" style="margin-top:12px"><div class="f"><label for="i_sys_next">Next service date</label><input id="i_sys_next" type="date" data-p="sys.next" value="${esc(sy.next)}"></div></div></div>`;
 }
 
 function chipRow(base, k, opts, cur) {
@@ -1174,12 +1216,28 @@ async function buildPdf(r) {
   y -= Math.max(66, lh0 + 6);
 
   heading('Site & Inverter Details');
-  table(kvCols, kvRows([['Plant name', r.site.plant], ['Location', r.site.location], ['Date', dFmt(r.site.date)], ['Service type', r.site.type], ['Number of inverters', String(r.invs.length)], ['Capacity (kWp)', r.site.kwp], ['Engineer name', r.site.engineer], ['Client / contact', [r.site.client, r.site.contact].filter(Boolean).join(', ')], ['Job reference', r.site.ref]]), { noHead: true });
+  table(kvCols, kvRows([['Plant name', r.site.plant], ['Customer name', r.site.customer], ['Location', r.site.location], ['Date', dFmt(r.site.date)], ['Service type', r.site.type], ['Number of inverters', String(r.invs.length)], ['Capacity (kWp)', r.site.kwp], ['Engineer name', r.site.engineer], ['Client / contact', [r.site.client, r.site.contact].filter(Boolean).join(', ')], ['Job reference', r.site.ref]]), { noHead: true });
 
   const fnd = findings(r), pr = progress(r);
   heading('Service Summary', `${pr.done}/${pr.all} checks completed`);
   if (fnd.length) table([{ w: 0.12, label: 'Inverter' }, { w: 0.12, label: 'Level' }, { w: 0.76, label: 'Finding' }], fnd.map(x => [{ t: x.inv, font: FB }, { t: x.tone === 'bad' ? 'Fault' : 'Attention', font: FB, color: toneC(x.tone) }, x.text]));
   else table([{ w: 1 }], [[{ t: 'No faults or attention items were recorded.', color: C.ok, font: FB }]], { noHead: true });
+
+  /* whole-site checks (Service & System Summary) */
+  const sy = r.sys;
+  // only items that were checked (or have remarks) are printed; "Not checked" rows are left out
+  const sysRows = SYS_INSP.map(([k, label]) => { const it = sy.insp[k]; const t = toneOf('sys', k, it.s);
+    const rem = [k === 'grid' ? gridLine(sy.grid) : '', it.n].filter(Boolean).join('\n');
+    if ((!it.s || it.s === 'Not checked') && !rem) return null;
+    return [label, { t: it.s && it.s !== 'Not checked' ? it.s : '-', font: FB, color: it.s ? toneC(t) : C.mute }, rem]; }).filter(Boolean);
+  const actRows = SYS_ACT.map(([k, label]) => { const it = sy.act[k]; if (!it.s && !it.n) return null; const t = (ACT_OPTS.find(o => o[0] === it.s) || [])[1];
+    return [label, { t: it.s || '-', font: FB, color: it.s ? toneC(t) : C.mute }, it.n || '']; }).filter(Boolean);
+  if (sysRows.length || actRows.length || sy.next) {
+    newPage();   // the whole-site summary on its own page, like the paper checklist
+    if (sysRows.length) { heading('Service & System Summary', 'Visual inspections'); table([{ w: 0.38, label: 'Item' }, { w: 0.22, label: 'Check' }, { w: 0.40, label: 'Remarks' }], sysRows); }
+    if (actRows.length) { heading(sysRows.length ? 'Service Actions' : 'Service & System Summary', sysRows.length ? '' : 'Service actions'); table([{ w: 0.38, label: 'Item' }, { w: 0.22, label: 'Yes / No / N/A' }, { w: 0.40, label: 'Remarks' }], actRows); }
+    if (sy.next) { if (!sysRows.length && !actRows.length) heading('Service & System Summary'); table([{ w: 0.38 }, { w: 0.62 }], [Object.assign([{ t: 'Next service date', font: FB }, { t: dFmt(sy.next), font: FB }], { bg: C.head })], { noHead: true }); }
+  }
 
   /* per inverter */
   for (const inv of r.invs) {
@@ -1210,9 +1268,11 @@ async function buildPdf(r) {
     heading('Faults & Parts');
     table([{ w: 0.28 }, { w: 0.72 }], [[{ t: 'Fault description', color: C.mute }, inv.fault.desc || '-'], [{ t: 'Parts replaced / required', color: C.mute }, inv.fault.parts || '-'], [{ t: 'Warranty / non-warranty', color: C.mute }, { t: inv.fault.warranty || '-', font: FB, color: inv.fault.warranty === 'Non-warranty' ? C.warn : C.ink }], [{ t: 'Remarks', color: C.mute }, inv.fault.remarks || '-']], { noHead: true });
   }
-  function checklist(sec, inv) {
+  function checklist(sec, inv) {   // unchecked items are left out of the report
+    const rows = sec.items.filter(([k]) => inv[sec.key][k].s || inv[sec.key][k].n).map(([k, label]) => { const it = inv[sec.key][k]; const t = toneOf(sec.key, k, it.s); return [label, { t: it.s || '-', font: FB, color: it.s ? toneC(t) : C.mute }, it.n || '']; });
+    if (!rows.length) return;
     heading(sec.title);
-    table([{ w: 0.30, label: 'Item' }, { w: 0.22, label: 'Status' }, { w: 0.48, label: 'Details' }], sec.items.map(([k, label]) => { const it = inv[sec.key][k]; const t = toneOf(sec.key, k, it.s); return [label, { t: it.s || 'Not checked', font: FB, color: it.s ? toneC(t) : C.mute }, it.n || '']; }));
+    table([{ w: 0.30, label: 'Item' }, { w: 0.22, label: 'Status' }, { w: 0.48, label: 'Details' }], rows);
   }
 
   /* energy: all inverters */
