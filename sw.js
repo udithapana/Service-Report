@@ -2,7 +2,7 @@
    Only touches caches whose names start with CACHE_PREFIX, so the other Regen apps
    hosted on the same github.io address keep their offline copies. */
 const CACHE_PREFIX = 'regen-service-report-';
-const CACHE = CACHE_PREFIX + '1.3.1';
+const CACHE = CACHE_PREFIX + '2.0.0';
 const CDN_CACHE = CACHE_PREFIX + 'cdn';            // libraries and OCR data, kept across app updates
 const LOCAL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png', './favicon-32.png'];
 const CDN = ['https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'];
@@ -42,4 +42,28 @@ self.addEventListener('fetch', e => {
       const r = await fetch(req); if (r.ok || r.type === 'opaque') c.put(req, r.clone()); return r;
     }));
   }
+});
+
+/* phone notifications from the customer list server (Firebase Cloud Messaging, data messages) */
+self.addEventListener('push', e => {
+  let p = {}; try { p = e.data ? e.data.json() : {}; } catch (err) { p = { data: { title: 'Regen Service Report', body: e.data ? e.data.text() : '' } }; }
+  const d = p.data || p.notification || p;
+  const title = d.title || 'Regen Service Report', body = d.body || '', link = d.link || '';
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const visible = wins.some(w => w.visibilityState === 'visible');
+    wins.forEach(w => w.postMessage({ type: 'rsr-push', title, body, link, foreground: visible }));
+    await self.registration.showNotification(title, { body, tag: link || 'rsr', renotify: true, icon: './icon-192.png', badge: './favicon-32.png', data: { link } });
+  })());
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const link = (e.notification.data && e.notification.data.link) || '';
+  const url = new URL('./' + (link ? '?open=' + encodeURIComponent(link) : ''), self.registration.scope).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const w = wins.find(x => x.url.startsWith(self.registration.scope));
+    if (w) { w.postMessage({ type: 'rsr-push', link, foreground: false }); return w.focus(); }
+    return self.clients.openWindow(url);
+  })());
 });

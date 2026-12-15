@@ -30,6 +30,10 @@ Values are always shown for checking before they are added to the report.
 
 Site (plant, customer, contact) · **System** (whole-site visual inspections with grid voltages L1-N, L2-N, L3-N and N-E, service actions Yes / No / N/A, comments, next service date) · Inverters (nameplate, checklist, strings, faults) · Energy · Photos · Sign-off. The System checks print on their own page as "Service & System Summary".
 
+## Customers and Dashboard
+
+The start screen has **Customers** (the service contract list: search, filters, edit, add, service history, Excel and PDF downloads) and **Dashboard** (overdue and due services, contracts ending, reports not sent, services planned by month, phone notifications). Both read and write Regen's Google Sheet through its Apps Script server. Server setup is in SETUP.md, which comes with the server files and is not part of this repository. A service report linked to a customer adds the visit to the sheet automatically when its PDF is created.
+
 ## Backup, restore and sharing
 
 - **Backup tab** (on the start screen): *Download full backup* saves every report on the phone in one file; *Share full backup* sends it to WhatsApp, Drive, email and so on. Reports live only in that phone's browser, so keep a recent full backup.
